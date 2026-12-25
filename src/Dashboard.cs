@@ -73,15 +73,15 @@ public sealed class Dashboard : Panel
         base.OnLayout(e);
         if (_periods == null || _periods.Length == 0) return;
         float s = S, m = 18 * s, g = 14 * s, w = ClientSize.Width - 2 * m;
-        float top = 62 * s, tileH = 88 * s;
+        float top = 62 * s, tileH = 84 * s;
         float free = ClientSize.Height - top - tileH - 2 * g - m;
-        float heroH = Math.Clamp(free * 0.47f, 214 * s, 330 * s);
+        float heroH = Math.Clamp(free * 0.46f, 190 * s, 300 * s);
         _hero = new(m, top, w, heroH);
-        float gaugeW = Math.Min(heroH * 1.28f, w * 0.36f);
+        float gaugeW = Math.Min(heroH * 1.35f, w * 0.36f);
         _gauge = new(m + 10 * s, top, gaugeW, heroH);
         _live = RectangleF.FromLTRB(_gauge.Right + 6 * s, top, _hero.Right, _hero.Bottom);
         _tiles = new(m, _hero.Bottom + g, w, tileH);
-        float y = _tiles.Bottom + g, h = ClientSize.Height - m - y, leftW = (w - g) * 0.37f;
+        float y = _tiles.Bottom + g, h = ClientSize.Height - m - y, leftW = (w - g) * 0.42f;
         _parts = new(m, y, leftW, h);
         _hist = new(m + leftW + g, y, w - g - leftW, h);
 
@@ -208,9 +208,9 @@ public sealed class Dashboard : Panel
 
         if (now == null) { Text(g, "Membuka sensor…", F(14), Theme.HeroMuted, _gauge.X, cy - 8 * s, StringAlignment.Center, _gauge.Width); return; }
         var big = F(r / s * 0.42f, FontStyle.Bold);
-        Text(g, _shown.ToString("N0"), big, Theme.HeroInk, _gauge.X, cy - big.Height * 0.5f, StringAlignment.Center, _gauge.Width);
-        Text(g, "watt", F(14), Theme.HeroMuted, _gauge.X, cy + big.Height * 0.40f, StringAlignment.Center, _gauge.Width);
-        Text(g, $"{Rp(now.TotalWatts / 1000 * _engine.Settings.PricePerKwh)} per jam", F(14, FontStyle.Bold), Theme.Amber, _gauge.X, _gauge.Bottom - 36 * s, StringAlignment.Center, _gauge.Width);
+        Text(g, _shown.ToString("N0"), big, Theme.HeroInk, _gauge.X, cy - big.Height * 0.62f, StringAlignment.Center, _gauge.Width);
+        Text(g, "watt", F(14), Theme.HeroMuted, _gauge.X, cy + big.Height * 0.27f, StringAlignment.Center, _gauge.Width);
+        Text(g, $"{Rp(now.TotalWatts / 1000 * _engine.Settings.PricePerKwh)} per jam", F(14, FontStyle.Bold), Theme.Amber, _gauge.X, _gauge.Bottom - 33 * s, StringAlignment.Center, _gauge.Width);
     }
 
     void PaintTiles(Graphics g)
@@ -293,7 +293,7 @@ public sealed class Dashboard : Panel
     {
         float s = S;
         Text(g, "10 menit terakhir (watt)", F(15, FontStyle.Bold), Theme.HeroInk, _live.X + 18 * s, _live.Y + 19 * s);
-        var plot = RectangleF.FromLTRB(_live.X + 58 * s, _live.Y + 60 * s, _live.Right - 26 * s, _live.Bottom - 38 * s);
+        var plot = RectangleF.FromLTRB(_live.X + 58 * s, _live.Y + 58 * s, _live.Right - 26 * s, _live.Bottom - 34 * s);
         var (max, step) = Draw.Axis(Math.Max(20, data.Length == 0 ? 0 : data.Max(d => d.TotalWatts) * 1.05));
         Grid(g, plot, max, step, Theme.HeroLine, Theme.HeroLine, Theme.HeroMuted);
         string note = _engine.SaveError is string err ? "Riwayat gagal disimpan: " + err
@@ -383,11 +383,11 @@ public sealed class Dashboard : Panel
         var total = new Usage();
         foreach (var d in data) total.Add(d.U);
         Text(g, "Riwayat (kWh)", F(15, FontStyle.Bold), _t.Ink, _hist.X + 18 * s, _hist.Y + 16 * s);
-        Text(g, $"Total {Kwh(total.Kwh)}, {Rp(total.Cost)}", F(12), _t.Muted, _hist.X + 18 * s, _hist.Y + 37 * s);
+        Text(g, $"{Kwh(total.Kwh)}, {Rp(total.Cost)}", F(12), _t.Muted, _hist.X + 18 * s, _hist.Y + 37 * s);
         var plot = RectangleF.FromLTRB(_hist.X + 58 * s, _hist.Y + 72 * s, _hist.Right - 20 * s, _hist.Bottom - 28 * s);
         var (max, step) = Draw.Axis(Math.Max(0.004, data.Max(d => d.U.Kwh)));
         Grid(g, plot, max, step, _t.Grid, _t.Axis, _t.Muted);
-        float band = plot.Width / data.Count, bw = Math.Min(24 * s, band - 2 * s);
+        float band = plot.Width / data.Count, bw = Math.Min(14 * s, band * 0.65f);
         float widest = data.Max(d => Width(g, d.Label, F(11))) + 8 * s;
         int every = Math.Max(1, (int)Math.Ceiling(widest / band));
         Tip? tip = null;
