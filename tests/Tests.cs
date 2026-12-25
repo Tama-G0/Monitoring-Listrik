@@ -1,0 +1,39 @@
+using System.Globalization;
+using PantauListrik;
+
+int failed = 0;
+void Near(string name, double got, double want, double tol = 1e-6) { bool ok = Math.Abs(got - want) <= tol; if (!ok) failed++; Console.WriteLine($"{(ok ? "OK  " : "GAGAL")} {name}: {got} (harap {want})"); }
+void True(string name, bool ok) { if (!ok) failed++; Console.WriteLine($"{(ok ? "OK  " : "GAGAL")} {name}"); }
+
+var s = new Settings { OtherWatts = 35, PsuEfficiencyPercent = 80, MonitorWatts = 25 };
+var now = new DateTime(2026, 12, 25, 10, 0, 0);
+var r = new Reading(0.5, 40, "c", 25, true, 0.5, "g", null, true);
+Near("total desktop (40+25+35)/0,8+25", PowerModel.Compute(r, s, now).TotalWatts, 150);
+Near("monitor mati", PowerModel.Compute(r with { DisplayOn = false }, s, now).TotalWatts, 125);
+Near("rincian = total", PowerModel.Compute(r, s, now).Parts.Sum(p => p.Watts), 150);
+Near("baterai = daya sebenarnya + monitor", PowerModel.Compute(r with { BatteryDischargeWatts = 90 }, s, now).TotalWatts, 115);
+Near("baterai lebih kecil dari CPU+GPU", PowerModel.Compute(r with { BatteryDischargeWatts = 30 }, s, now).Parts.Sum(p => p.Watts), 55);
+var est = PowerModel.Compute(r with { CpuWatts = null, CpuLoad = 1 }, s, now);
+Near("estimasi CPU beban penuh = TDP", est.Parts[0].Watts, 65); True("ditandai estimasi", !est.CpuMeasured && est.Parts[0].Source == Source.Estimate);
+
+Near("tarif 1300 VA", new Settings().PricePerKwh, 1444.70);
+Near("tarif sendiri + pajak", new Settings { TariffId = "custom", CustomTariff = 1000, TaxPercent = 10 }.PricePerKwh, 1100);
+
+var dir = Directory.CreateTempSubdirectory().FullName; var path = Path.Combine(dir, "sub", "riwayat.csv");
+var st = new EnergyStore(path);
+for (int i = 0; i < 1800; i++) st.Add(now, 200, 2, 1500);
+var u = st.Sum(now.Date, now.Date.AddDays(1));
+Near("200 W selama 1 jam = 0,2 kWh", u.Kwh, 0.2, 1e-9); Near("biaya", u.Cost, 300, 1e-6);
+st.Add(now, 200, 3600, 1500); Near("jeda tidur diabaikan", st.Sum(now.Date, now.Date.AddDays(1)).Kwh, 0.2, 1e-9);
+True("belum cukup data untuk perkiraan", st.ProjectMonth(now.AddDays(1)) is null);
+CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("id-ID");
+st.Save(); File.AppendAllText(path, "rusak,x\n");
+Near("simpan & muat ulang (id-ID)", new EnergyStore(path).Sum(now.Date, now.Date.AddDays(1)).Kwh, 0.2, 1e-6);
+var pr = new EnergyStore(null);
+for (int d = 0; d < 4; d++) for (int i = 0; i < 240; i++) pr.Add(now.AddDays(d), 1000, 15, 1000); // 1 kWh/hari
+Near("perkiraan sebulan 31 x 1 kWh", pr.ProjectMonth(now.AddDays(3))!.Value.Kwh, 31, 1e-6);
+True("ekspor koma desimal", st.ExportCsv(CultureInfo.CurrentCulture).Contains(";0,2000;300,00;60"));
+File.WriteAllText(Path.Combine(dir, "s.json"), "{rusak"); True("setelan rusak kembali ke bawaan", Settings.Load(Path.Combine(dir, "s.json"), false).TariffId == "r1300");
+Directory.Delete(dir, true);
+Console.WriteLine(failed == 0 ? "SEMUA LULUS" : $"{failed} GAGAL");
+return failed;
