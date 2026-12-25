@@ -24,8 +24,8 @@ public sealed class MainForm : Form
         StartPosition = FormStartPosition.CenterScreen;
         float k = DeviceDpi / 96f;
         var area = Screen.PrimaryScreen?.WorkingArea.Size ?? new Size(1280, 720);
-        MinimumSize = new Size(Math.Min((int)(860 * k), area.Width), Math.Min((int)(680 * k), area.Height));
-        Size = new Size(Math.Min((int)(1020 * k), area.Width), Math.Min((int)(780 * k), area.Height));
+        MinimumSize = new Size(Math.Min((int)(900 * k), area.Width), Math.Min((int)(680 * k), area.Height));
+        Size = new Size(Math.Min((int)(1060 * k), area.Width), Math.Min((int)(800 * k), area.Height));
 
         _dash = new Dashboard(engine, demo);
         _dash.SettingsClicked += OpenSettings;

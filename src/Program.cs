@@ -10,6 +10,7 @@ static class Program
     static void Main(string[] args)
     {
         ApplicationConfiguration.Initialize();
+        Application.SetColorMode(SystemColorMode.System); // dialog Setelan ikut tema gelap
         var culture = CultureInfo.GetCultureInfo("id-ID");
         CultureInfo.DefaultThreadCurrentCulture = CultureInfo.CurrentCulture = culture;
 

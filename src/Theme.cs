@@ -4,19 +4,28 @@ using Microsoft.Win32;
 
 namespace PantauListrik;
 
-public sealed record Theme(bool Dark, Color Page, Color Surface, Color Ink, Color Muted, Color Grid, Color Axis, Color Border, Color Series, Color Track)
+public sealed record Theme(bool Dark, Color Page, Color Surface, Color Ink, Color Muted, Color Grid, Color Axis, Color Border,
+    Color Series, Color Hover, Color Hero, Color[] Parts)
 {
     static Color C(int rgb) => Color.FromArgb(255, Color.FromArgb(rgb));
-    public static readonly Theme Light = new(false, C(0xf4f5f7), C(0xffffff), C(0x191919), C(0x666666), C(0xe7e7e7), C(0xc2c2c2), C(0xe2e3e6), C(0x257de0), C(0xe3effc));
-    public static readonly Theme Night = new(true, C(0x0b0b0b), C(0x191919), C(0xefefef), C(0x9c9c9c), C(0x303030), C(0x474747), C(0x2b2b2b), C(0x338ced), C(0x1d2b3a));
+
+    // Panel meteran selalu gelap, jadi warnanya sama di kedua tema.
+    public static readonly Color Amber = C(0xffb224), OnAmber = C(0x2b1c00), HeroInk = C(0xf1f8f8), HeroMuted = C(0x9dbbc0), HeroLine = C(0x21474f);
+
+    // Urutan warna: prosesor, kartu grafis, komponen lain, rugi daya, monitor. Lolos uji buta warna di kedua tema.
+    public static readonly Theme Light = new(false, C(0xecf2f2), C(0xffffff), C(0x0e2429), C(0x566a6f), C(0xe3eaea), C(0xb9c7c9), C(0xdce5e5),
+        C(0x0b8f9c), C(0xe2f1f2), C(0x0c2a32), [C(0x0b8f9c), C(0xe58a00), C(0x3f6fe0), C(0xe0533d), C(0x8a5bd6)]);
+    public static readonly Theme Night = new(true, C(0x07161a), C(0x10242b), C(0xe9f2f2), C(0x94a9ae), C(0x1f373f), C(0x3b555d), C(0x1b333b),
+        C(0x12a5b3), C(0x18343c), C(0x0d2f38), [C(0x12a5b3), C(0xd28e05), C(0x5b86f0), C(0xe4604a), C(0xa07ae8)]);
 
     public static Theme Current =>
         Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 1) is 0 ? Night : Light;
 
     public void ApplyTitleBar(IntPtr handle)
     {
-        int on = Dark ? 1 : 0;
-        try { DwmSetWindowAttribute(handle, 20, ref on, 4); } catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException) { }
+        int on = Dark ? 1 : 0, caption = ColorTranslator.ToWin32(Page);
+        // 35 mewarnai bilah judul di Windows 11 dan diabaikan di Windows 10.
+        try { DwmSetWindowAttribute(handle, 20, ref on, 4); DwmSetWindowAttribute(handle, 35, ref caption, 4); } catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException) { }
     }
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref int value, int size);
 }
