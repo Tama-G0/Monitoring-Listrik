@@ -14,7 +14,7 @@ public sealed class MainForm : Form
     readonly Dashboard _dash;
     readonly NotifyIcon _tray;
     readonly Updater _updater;
-    readonly Widget _widget;
+    readonly TaskbarWidgets _widget;
     readonly ToolStripMenuItem _widgetItem;
     bool _exiting;
     IntPtr _powerNotify;
@@ -38,10 +38,10 @@ public sealed class MainForm : Form
         _dash.AppsClicked += p => { using var f = new AppsForm(_engine, p) { Icon = Icon }; f.ShowDialog(this); };
         Controls.Add(_dash);
 
-        _widget = new Widget(engine);
+        _widget = new TaskbarWidgets(engine);
         _widget.OpenClicked += Reveal;
-        _widget.HideClicked += ToggleWidget;
-        _widget.Moved += () => { _engine.Settings.WidgetOffset = _widget.Offset; SaveSettings(); };
+        _widget.HideClicked += () => BeginInvoke(ToggleWidget); // menunda, karena widget yang memanggil ikut dibuang
+        _widget.Moved += () => SaveSettings();
 
         var menu = new ContextMenuStrip();
         menu.Items.Add("Buka", null, (_, _) => Reveal());
@@ -62,7 +62,7 @@ public sealed class MainForm : Form
     {
         bool on = _engine.Settings.WidgetVisible;
         _widgetItem.Checked = on;
-        if (on) _widget.TurnOn(_engine.Settings.WidgetOffset); else _widget.TurnOff();
+        _widget.Show(on);
     }
 
     void ToggleWidget()

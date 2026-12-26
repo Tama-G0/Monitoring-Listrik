@@ -35,6 +35,7 @@ public sealed class Settings
     public bool AutoUpdate { get; set; } = true;
     public bool WidgetVisible { get; set; }
     public int WidgetOffset { get; set; } = 8;
+    public int WidgetOffsetSecondary { get; set; } = 8;
 
     public double PricePerKwh
     {

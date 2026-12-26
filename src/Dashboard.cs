@@ -478,9 +478,39 @@ public sealed class Dashboard : Panel
     }
 }
 
-/// <summary>Tombol bersudut bulat yang tetap bisa dipakai lewat keyboard dan pembaca layar.</summary>
-public sealed class PillButton : Button
+/// <summary>
+/// Tombol bersudut bulat yang tetap bisa dipakai lewat keyboard dan pembaca layar. Bukan turunan Button, karena pada tema gelap
+/// Windows 11 Button digambar oleh Windows sendiri dan OnPaint diabaikan.
+/// </summary>
+public sealed class PillButton : Control, IButtonControl
 {
+    // Dipakai dialog untuk tombol Enter dan Esc.
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public DialogResult DialogResult { get; set; }
+    public void NotifyDefault(bool value) { }
+    public void PerformClick() { if (CanSelect) OnClick(EventArgs.Empty); }
+
+    protected override void OnClick(EventArgs e)
+    {
+        if (DialogResult != DialogResult.None && FindForm() is Form f) f.DialogResult = DialogResult;
+        base.OnClick(e);
+    }
+
+    /// <summary>Tombol dialog yang lebarnya mengikuti tulisan.</summary>
+    public static PillButton ForDialog(string text, Theme t, bool main = false)
+    {
+        var b = new PillButton { Text = text, Cursor = Cursors.Hand, AutoSize = true, Margin = new Padding(3, 3, 6, 3) };
+        if (main) b.Colors(t.Page, t.Series, t.Dark ? Color.FromArgb(4, 24, 28) : Color.White, null);
+        else b.Colors(t.Page, t.Surface, t.Ink, t.Axis);
+        return b;
+    }
+
+    public override Size GetPreferredSize(Size proposed)
+    {
+        float s = DeviceDpi / 96f;
+        return new Size(TextRenderer.MeasureText(Text, Font).Width + (int)(22 * s), (int)(32 * s));
+    }
+
     Color _behind, _fill, _ink;
     Color? _border;
     bool _over, _down;
@@ -490,7 +520,10 @@ public sealed class PillButton : Button
 
     public PillButton()
     {
-        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.Selectable, true);
+        SetStyle(ControlStyles.StandardDoubleClick, false); // dua klik cepat tetap dihitung dua kali
+        TabStop = true;
+        AccessibleRole = AccessibleRole.PushButton;
     }
 
     public void Colors(Color behind, Color fill, Color ink, Color? border)
@@ -501,8 +534,23 @@ public sealed class PillButton : Button
 
     protected override void OnMouseEnter(EventArgs e) { _over = true; Invalidate(); base.OnMouseEnter(e); }
     protected override void OnMouseLeave(EventArgs e) { _over = _down = false; Invalidate(); base.OnMouseLeave(e); }
-    protected override void OnMouseDown(MouseEventArgs e) { _down = true; Invalidate(); base.OnMouseDown(e); }
+    protected override void OnMouseDown(MouseEventArgs e) { if (e.Button == MouseButtons.Left) { _down = true; Focus(); } Invalidate(); base.OnMouseDown(e); }
     protected override void OnMouseUp(MouseEventArgs e) { _down = false; Invalidate(); base.OnMouseUp(e); }
+    protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
+    protected override void OnLostFocus(EventArgs e) { _down = false; Invalidate(); base.OnLostFocus(e); }
+    protected override void OnTextChanged(EventArgs e) { if (AutoSize) Size = GetPreferredSize(Size.Empty); Invalidate(); base.OnTextChanged(e); }
+    protected override bool IsInputKey(Keys key) => key == Keys.Enter || base.IsInputKey(key);
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        if (e.KeyCode == Keys.Enter) { e.Handled = true; OnClick(EventArgs.Empty); }
+        else if (e.KeyCode == Keys.Space) { e.Handled = true; _down = true; Invalidate(); }
+        base.OnKeyDown(e);
+    }
+    protected override void OnKeyUp(KeyEventArgs e)
+    {
+        if (e.KeyCode == Keys.Space && _down) { e.Handled = true; _down = false; Invalidate(); OnClick(EventArgs.Empty); }
+        base.OnKeyUp(e);
+    }
 
     protected override void OnPaint(PaintEventArgs e)
     {
@@ -516,6 +564,7 @@ public sealed class PillButton : Button
         var fill = Color.FromArgb(Mix(_fill.R, _ink.R), Mix(_fill.G, _ink.G), Mix(_fill.B, _ink.B));
         var r = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
         using var p = Draw.Rounded(r, 7 * s);
+        if (!Enabled) fill = _behind;
         using var b = new SolidBrush(fill);
         g.FillPath(b, p);
         if (Focused && ShowFocusCues) using (var pen = new Pen(_ink, 2 * s) { Alignment = PenAlignment.Inset }) g.DrawPath(pen, p);

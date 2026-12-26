@@ -13,13 +13,16 @@ public sealed class SettingsForm : Form
         Result = current;
         Text = $"Setelan (versi {Updater.Current})";
         Font = new Font("Segoe UI", 9.5f);
+        var theme = Theme.Current;
+        HandleCreated += (_, _) => theme.ApplyTitleBar(Handle);
         AutoScaleDimensions = new SizeF(96, 96);
         AutoScaleMode = AutoScaleMode.Dpi;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = MinimizeBox = ShowInTaskbar = false;
         StartPosition = FormStartPosition.CenterParent;
         AutoSize = true; AutoSizeMode = AutoSizeMode.GrowAndShrink;
-        Padding = new Padding(16);
+        Padding = new Padding(20, 12, 20, 16);
+        BackColor = theme.Page; ForeColor = theme.Ink;
 
         var grid = new TableLayoutPanel { ColumnCount = 2, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Dock = DockStyle.Fill };
         Controls.Add(grid);
@@ -56,9 +59,9 @@ public sealed class SettingsForm : Form
 
         Head("Data dan pembaruan");
         var tools = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0) };
-        var csv = Button("Ekspor CSV"); csv.Click += (_, _) => export();
-        var rep = Button("Laporan sensor"); rep.Click += (_, _) => report();
-        var check = Button("Periksa pembaruan");
+        var csv = PillButton.ForDialog("Ekspor CSV", theme); csv.Click += (_, _) => export();
+        var rep = PillButton.ForDialog("Laporan sensor", theme); rep.Click += (_, _) => report();
+        var check = PillButton.ForDialog("Periksa pembaruan", theme);
         check.Click += async (_, _) =>
         {
             check.Enabled = false; check.Text = "Memeriksa…";
@@ -72,8 +75,8 @@ public sealed class SettingsForm : Form
         Wide(tools);
 
         var buttons = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.RightToLeft, Dock = DockStyle.Fill, Margin = new Padding(0, 16, 0, 0) };
-        var cancel = Button("Batal"); cancel.DialogResult = DialogResult.Cancel;
-        var ok = Button("Simpan");
+        var cancel = PillButton.ForDialog("Batal", theme); cancel.DialogResult = DialogResult.Cancel;
+        var ok = PillButton.ForDialog("Simpan", theme, main: true);
         buttons.Controls.AddRange([cancel, ok]);
         Wide(buttons);
         AcceptButton = ok; CancelButton = cancel;
@@ -101,7 +104,6 @@ public sealed class SettingsForm : Form
         }
     }
 
-    static Button Button(string t) => new() { Text = t, AutoSize = true, Padding = new Padding(8, 2, 8, 2) };
 
     static NumericUpDown Num(double v, int min, int max, int dec) => new()
     { Minimum = min, Maximum = max, DecimalPlaces = dec, Width = 110, ThousandsSeparator = true, Value = Math.Clamp((decimal)v, min, max) };

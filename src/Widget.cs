@@ -13,22 +13,22 @@ namespace PantauListrik;
 /// </summary>
 public sealed class Widget : Form
 {
+    readonly IntPtr _bar;
     readonly Engine _engine;
-    readonly System.Windows.Forms.Timer _follow = new() { Interval = 500 };
     readonly ContextMenuStrip _menu = new();
-    readonly WinEventProc _onForeground; // disimpan supaya tidak dibuang pengumpul sampah selama dipakai Windows
-    IntPtr _hook;
     (string Text, bool Light, Size Size) _drawn;
     int _offset, _grabX, _grabOffset;
-    bool _on, _dragging, _pressed;
+    bool _dragging, _pressed;
 
     public event Action? OpenClicked, HideClicked, Moved;
     /// <summary>Jarak dari area jam, dalam piksel pada skala 100%.</summary>
-    public int Offset => _offset;
+    public int Offset { get => _offset; init => _offset = value; }
+    public bool Secondary { get; init; }
 
-    public Widget(Engine engine)
+    /// <param name="bar">Jendela taskbar yang diikuti, atau nol bila tidak ditemukan.</param>
+    public Widget(Engine engine, IntPtr bar)
     {
-        _engine = engine;
+        _engine = engine; _bar = bar;
         Text = "Widget Pantau Listrik";
         FormBorderStyle = FormBorderStyle.None;
         AutoScaleMode = AutoScaleMode.None;
@@ -37,8 +37,6 @@ public sealed class Widget : Form
         _menu.Items.Add("Buka Pantau Listrik", null, (_, _) => OpenClicked?.Invoke());
         _menu.Items.Add("Sembunyikan widget", null, (_, _) => HideClicked?.Invoke());
         ContextMenuStrip = _menu;
-        _follow.Tick += (_, _) => Follow();
-        _onForeground = (_, _, _, _, _, _, _) => Follow();
     }
 
     protected override bool ShowWithoutActivation => true;
@@ -52,34 +50,15 @@ public sealed class Widget : Form
         }
     }
 
-    public void TurnOn(int offset)
-    {
-        _offset = offset;
-        _on = true;
-        _ = Handle;
-        if (_hook == 0) _hook = SetWinEventHook(3, 3 /* EVENT_SYSTEM_FOREGROUND */, 0, _onForeground, 0, 0, 0);
-        _follow.Start();
-        Follow();
-    }
-
-    public void TurnOff()
-    {
-        _on = false;
-        _follow.Stop();
-        if (_hook != 0) UnhookWinEvent(_hook);
-        _hook = 0;
-        Hide();
-    }
-
     /// <summary>Menyesuaikan letak, isi, dan urutan jendela dengan taskbar.</summary>
     public void Follow()
     {
-        if (!_on || IsDisposed) return;
+        if (IsDisposed) return;
         var (bar, notify, dpi) = Taskbar();
-        var screen = Screen.PrimaryScreen?.Bounds ?? new Rectangle(0, 0, 1280, 720);
+        var screen = (_bar != 0 ? Screen.FromHandle(_bar) : Screen.PrimaryScreen!).Bounds;
         var seen = Rectangle.Intersect(bar, screen);
         // Taskbar yang sedang sembunyi otomatis, atau tertutup game dan video layar penuh, ikut menyembunyikan widget.
-        if (Math.Min(seen.Width, seen.Height) < 12 * dpi || FullScreenApp(screen)) { if (Visible) Hide(); return; }
+        if (Math.Min(seen.Width, seen.Height) < 12 * dpi || Covered(bar, screen)) { if (Visible) Hide(); return; }
 
         bool upright = bar.Height > bar.Width;
         var size = new Size((int)(84 * dpi), upright ? (int)(32 * dpi) : bar.Height);
@@ -134,35 +113,43 @@ public sealed class Widget : Form
         return image;
     }
 
-    static (Rectangle Bar, Rectangle Notify, float Dpi) Taskbar()
+    (Rectangle Bar, Rectangle Notify, float Dpi) Taskbar()
     {
-        IntPtr tray = FindWindowExW(0, 0, "Shell_TrayWnd", null);
-        if (tray != 0 && GetWindowRect(tray, out var r) && r.Right > r.Left && r.Bottom > r.Top)
+        if (_bar != 0 && GetWindowRect(_bar, out var r) && r.Right > r.Left && r.Bottom > r.Top)
         {
-            float dpi = Math.Max(96, GetDpiForWindow(tray)) / 96f;
+            float dpi = Math.Max(96, GetDpiForWindow(_bar)) / 96f;
             var bar = Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom);
-            IntPtr notify = FindWindowExW(tray, 0, "TrayNotifyWnd", null);
-            if (notify != 0 && GetWindowRect(notify, out var n) && n.Right > n.Left && n.Left > r.Left)
-                return (bar, Rectangle.FromLTRB(n.Left, n.Top, n.Right, n.Bottom), dpi);
-            int room = (int)(240 * dpi); // perkiraan lebar area jam bila Windows tidak memberitahukannya
-            return (bar, new Rectangle(bar.Right - room, bar.Top, room, bar.Height), dpi);
+            foreach (var name in new[] { "TrayNotifyWnd", "ClockButton" })
+            {
+                IntPtr clock = FindWindowExW(_bar, 0, name, null);
+                if (clock != 0 && GetWindowRect(clock, out var n) && n.Right > n.Left && n.Left > r.Left)
+                    return (bar, Rectangle.FromLTRB(n.Left, n.Top, n.Right, n.Bottom), dpi);
+            }
+            // Perkiraan lebar area jam bila Windows tidak memberitahukannya. Taskbar monitor kedua hanya berisi jam dan tanggal.
+            int room = (int)((Secondary ? 120 : 240) * dpi);
+            return bar.Height > bar.Width
+                ? (bar, new Rectangle(bar.X, bar.Bottom - room, bar.Width, room), dpi)
+                : (bar, new Rectangle(bar.Right - room, bar.Top, room, bar.Height), dpi);
         }
         var area = Screen.PrimaryScreen?.Bounds ?? new Rectangle(0, 0, 1280, 720);
         var guess = new Rectangle(area.Left, area.Bottom - 48, area.Width, 48);
         return (guess, new Rectangle(guess.Right - 240, guess.Top, 240, 48), 1);
     }
 
-    static bool FullScreenApp(Rectangle screen)
+    /// <summary>
+    /// Apakah taskbar ini tertutup jendela selayar penuh. Yang diperiksa jendela di kedua ujung taskbar, bukan jendela aktif,
+    /// supaya game di satu monitor tetap dikenali saat pengguna sedang bekerja di monitor lain.
+    /// </summary>
+    bool Covered(Rectangle bar, Rectangle screen)
     {
-        IntPtr top = GetForegroundWindow();
-        if (top == 0 || !GetWindowRect(top, out var r)) return false;
-        if (r.Left > screen.Left || r.Top > screen.Top || r.Right < screen.Right || r.Bottom < screen.Bottom) return false;
-        var name = new char[64];
-        int n = GetClassNameW(top, name, name.Length);
-        // Desktop dan panel milik Windows sendiri juga selebar layar tetapi tidak menutupi taskbar.
-        if (new string(name, 0, n) is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Windows.UI.Core.CoreWindow" or "XamlExplorerHostIslandWindow") return false;
-        // Jendela yang dimaksimalkan juga melewati tepi layar bila taskbar sembunyi otomatis, tetapi masih punya bilah judul.
-        return (GetWindowLongW(top, -16) & 0xC00000 /* WS_CAPTION */) != 0xC00000;
+        if (_bar == 0) return false;
+        foreach (var p in new[] { new Point(bar.Right - 3, bar.Bottom - 3), new Point(bar.Left + 3, bar.Top + 3) })
+        {
+            IntPtr top = GetAncestor(WindowFromPoint(p), 2 /* GA_ROOT */);
+            if (top == 0 || top == _bar || !GetWindowRect(top, out var r)) return false;
+            if (r.Left > screen.Left || r.Top > screen.Top || r.Right < screen.Right || r.Bottom < screen.Bottom) return false;
+        }
+        return true;
     }
 
     void Push(Bitmap image, Point at)
@@ -215,24 +202,18 @@ public sealed class Widget : Form
 
     protected override void Dispose(bool disposing)
     {
-        if (_hook != 0) UnhookWinEvent(_hook);
-        _hook = 0; _on = false;
-        if (disposing) { _follow.Dispose(); _menu.Dispose(); }
+        if (disposing) _menu.Dispose();
         base.Dispose(disposing);
     }
 
-    delegate void WinEventProc(IntPtr hook, uint ev, IntPtr hwnd, int obj, int child, uint thread, uint time);
     [StructLayout(LayoutKind.Sequential)] struct Rect { public int Left, Top, Right, Bottom; }
     [StructLayout(LayoutKind.Sequential, Pack = 1)] struct BlendFunction { public byte BlendOp, BlendFlags, SourceConstantAlpha, AlphaFormat; }
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowExW(IntPtr parent, IntPtr after, string cls, string? title);
+    [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point p);
+    [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint flags);
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out Rect r);
     [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr h);
-    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr h, [Out] char[] name, int max);
-    [DllImport("user32.dll")] static extern int GetWindowLongW(IntPtr h, int index);
     [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int hh, uint flags);
-    [DllImport("user32.dll")] static extern IntPtr SetWinEventHook(uint min, uint max, IntPtr module, WinEventProc proc, uint process, uint thread, uint flags);
-    [DllImport("user32.dll")] static extern bool UnhookWinEvent(IntPtr hook);
     [DllImport("user32.dll")] static extern bool UpdateLayeredWindow(IntPtr h, IntPtr screen, ref Point at, ref Size size, IntPtr src, ref Point srcAt, int key, ref BlendFunction blend, int flags);
     [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h);
     [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr h, IntPtr dc);
@@ -240,4 +221,74 @@ public sealed class Widget : Form
     [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);
     [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr dc, IntPtr obj);
     [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr obj);
+}
+
+/// <summary>Satu widget untuk taskbar tiap monitor. Mengikuti monitor yang dipasang atau dilepas dan Explorer yang dimulai ulang.</summary>
+public sealed class TaskbarWidgets : IDisposable
+{
+    readonly Engine _engine;
+    readonly Dictionary<IntPtr, Widget> _widgets = [];
+    readonly System.Windows.Forms.Timer _timer = new() { Interval = 500 };
+    readonly WinEventProc _onForeground; // disimpan supaya tidak dibuang pengumpul sampah selama dipakai Windows
+    IntPtr _hook;
+    bool _on;
+
+    public event Action? OpenClicked, HideClicked, Moved;
+
+    public TaskbarWidgets(Engine engine)
+    {
+        _engine = engine;
+        _timer.Tick += (_, _) => Follow();
+        _onForeground = (_, _, _, _, _, _, _) => Follow();
+    }
+
+    public void Show(bool on)
+    {
+        if (_on == on) return;
+        _on = on;
+        if (on)
+        {
+            _hook = SetWinEventHook(3, 3 /* EVENT_SYSTEM_FOREGROUND */, 0, _onForeground, 0, 0, 0);
+            _timer.Start();
+            Follow();
+            return;
+        }
+        _timer.Stop();
+        if (_hook != 0) UnhookWinEvent(_hook);
+        _hook = 0;
+        foreach (var w in _widgets.Values) w.Dispose();
+        _widgets.Clear();
+    }
+
+    public void Follow()
+    {
+        if (!_on) return;
+        var bars = new List<(IntPtr Bar, bool Secondary)> { (FindWindowExW(0, 0, "Shell_TrayWnd", null), false) };
+        for (IntPtr b = 0; (b = FindWindowExW(0, b, "Shell_SecondaryTrayWnd", null)) != 0 && bars.Count < 16;) bars.Add((b, true));
+
+        foreach (var gone in _widgets.Keys.Where(k => bars.All(b => b.Bar != k)).ToArray()) { _widgets[gone].Dispose(); _widgets.Remove(gone); }
+        foreach (var (bar, secondary) in bars)
+        {
+            if (!_widgets.TryGetValue(bar, out var w))
+            {
+                var s = _engine.Settings;
+                _widgets[bar] = w = new Widget(_engine, bar) { Secondary = secondary, Offset = secondary ? s.WidgetOffsetSecondary : s.WidgetOffset };
+                w.OpenClicked += () => OpenClicked?.Invoke();
+                w.HideClicked += () => HideClicked?.Invoke();
+                w.Moved += () =>
+                {
+                    if (w.Secondary) _engine.Settings.WidgetOffsetSecondary = w.Offset; else _engine.Settings.WidgetOffset = w.Offset;
+                    Moved?.Invoke();
+                };
+            }
+            w.Follow();
+        }
+    }
+
+    public void Dispose() { Show(false); _timer.Dispose(); }
+
+    delegate void WinEventProc(IntPtr hook, uint ev, IntPtr hwnd, int obj, int child, uint thread, uint time);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowExW(IntPtr parent, IntPtr after, string cls, string? title);
+    [DllImport("user32.dll")] static extern IntPtr SetWinEventHook(uint min, uint max, IntPtr module, WinEventProc proc, uint process, uint thread, uint flags);
+    [DllImport("user32.dll")] static extern bool UnhookWinEvent(IntPtr hook);
 }

@@ -4,11 +4,11 @@ Aplikasi Windows untuk memantau pemakaian listrik PC: daya saat ini (watt), pema
 
 ## Unduh
 
-**[Unduh PantauListrik.exe](https://github.com/Tama-G0/Monitoring-Listrik/raw/main/unduhan/PantauListrik.exe)** (versi 1.6.0, 51 MB, Windows 10/11 64-bit)
+**[Unduh PantauListrik.exe](https://github.com/Tama-G0/Monitoring-Listrik/raw/main/unduhan/PantauListrik.exe)** (versi 1.6.1, 51 MB, Windows 10/11 64-bit)
 
 Klik dua kali untuk menjalankan, tanpa instalasi. Windows SmartScreen mungkin menampilkan peringatan karena file ini belum ditandatangani. Pilih "More info", lalu "Run anyway".
 
-SHA-256: `73fa211f189dcddb95a6b529e525a7107ef3c52c63a49cf83cc503045ec0d63b`
+SHA-256: `69c12ea0b139381e274d7395c0dc420f0cc1ea1e829fb2c65153d3ef4b583760`
 
 ## Fitur
 
@@ -16,7 +16,7 @@ SHA-256: `73fa211f189dcddb95a6b529e525a7107ef3c52c63a49cf83cc503045ec0d63b`
 - kWh dan biaya hari ini, bulan ini, serta perkiraan sebulan
 - Riwayat per jam, hari, dan bulan, dengan ekspor CSV
 - Perkiraan pemakaian per aplikasi dan game
-- Watt saat ini di taskbar, di sebelah area jam
+- Watt saat ini di taskbar semua monitor, di sebelah area jam
 - Pembaruan otomatis tanpa instal ulang
 - Pilihan tarif PLN (Desember 2026), tarif sendiri, dan pajak penerangan jalan
 - Tetap mencatat dari ikon di dekat jam saat jendela ditutup

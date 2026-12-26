@@ -7,6 +7,9 @@ public sealed class AppsForm : Form
     {
         Text = "Pemakaian per aplikasi";
         Font = new Font("Segoe UI", 9.5f);
+        var theme = Theme.Current;
+        BackColor = theme.Surface; ForeColor = theme.Ink;
+        HandleCreated += (_, _) => theme.ApplyTitleBar(Handle);
         AutoScaleDimensions = new SizeF(96, 96);
         AutoScaleMode = AutoScaleMode.Dpi;
         ClientSize = new Size(560, 460);
@@ -19,6 +22,18 @@ public sealed class AppsForm : Form
         list.Columns.Add("Biaya", 100, HorizontalAlignment.Right);
         list.Columns.Add("kWh", 90, HorizontalAlignment.Right);
         list.Columns.Add("Porsi", 80, HorizontalAlignment.Right);
+        list.BackColor = theme.Surface; list.ForeColor = theme.Ink;
+        // Judul kolom digambar sendiri karena warna bawaannya tidak mengikuti tema.
+        list.OwnerDraw = true;
+        list.DrawItem += (_, e) => e.DrawDefault = true;
+        list.DrawSubItem += (_, e) => e.DrawDefault = true;
+        list.DrawColumnHeader += (_, e) =>
+        {
+            using var back = new SolidBrush(theme.Page);
+            e.Graphics.FillRectangle(back, e.Bounds);
+            var side = e.Header!.TextAlign == HorizontalAlignment.Right ? TextFormatFlags.Right : TextFormatFlags.Left;
+            TextRenderer.DrawText(e.Graphics, e.Header.Text, Font, Rectangle.Inflate(e.Bounds, -6, 0), theme.Muted, side | TextFormatFlags.VerticalCenter);
+        };
         var pick = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 140, Location = new Point(12, 11), AccessibleName = "Periode" };
         pick.Items.AddRange(["Hari ini", "7 hari", "30 hari", "12 bulan"]);
         var top = new Panel { Dock = DockStyle.Top, Height = 48 };
@@ -42,6 +57,10 @@ public sealed class AppsForm : Form
                 list.Items.Add(new ListViewItem([name, $"Rp {u.Cost:N0}", $"{u.Kwh:0.000}", total.Wh > 0 ? (u.Wh / total.Wh).ToString("0.0%") : "–"]));
             list.EndUpdate();
         }
+        // Kolom nama mengisi sisa lebar supaya tidak ada celah di ujung judul kolom.
+        void Stretch() => list.Columns[0].Width = Math.Max(120, list.ClientSize.Width - list.Columns[1].Width - list.Columns[2].Width - list.Columns[3].Width);
+        list.Resize += (_, _) => Stretch();
+        Shown += (_, _) => Stretch();
         pick.SelectedIndexChanged += (_, _) => Fill();
         pick.SelectedIndex = (int)period;
     }
