@@ -33,9 +33,9 @@ public sealed class Dashboard : Panel
         _tips.SetToolTip(_settings, "Setelan");
         _sensor = Btn("Aktifkan sensor CPU", () => SensorClicked?.Invoke());
         _sensor.Visible = false;
-        _widget = Btn("Widget", () => WidgetClicked?.Invoke());
+        _widget = Btn("Watt di taskbar", () => WidgetClicked?.Invoke());
         _widget.Symbol = Draw.Pip;
-        _tips.SetToolTip(_widget, "Tampilkan atau sembunyikan widget");
+        _tips.SetToolTip(_widget, "Tampilkan atau sembunyikan watt di taskbar");
         _update = Btn("Pasang versi baru", () => UpdateClicked?.Invoke());
         _update.Visible = false;
         _byPart = Btn("Komponen", () => { _apps = false; ApplyTheme(); });

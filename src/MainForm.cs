@@ -41,11 +41,11 @@ public sealed class MainForm : Form
         _widget = new Widget(engine);
         _widget.OpenClicked += Reveal;
         _widget.HideClicked += ToggleWidget;
-        _widget.Moved += () => { _engine.Settings.WidgetX = _widget.Left; _engine.Settings.WidgetY = _widget.Top; SaveSettings(); };
+        _widget.Moved += () => { _engine.Settings.WidgetOffset = _widget.Offset; SaveSettings(); };
 
         var menu = new ContextMenuStrip();
         menu.Items.Add("Buka", null, (_, _) => Reveal());
-        _widgetItem = new ToolStripMenuItem("Widget", null, (_, _) => ToggleWidget());
+        _widgetItem = new ToolStripMenuItem("Watt di taskbar", null, (_, _) => ToggleWidget());
         menu.Items.Add(_widgetItem);
         menu.Items.Add("Setelan", null, (_, _) => { Reveal(); OpenSettings(); });
         menu.Items.Add(new ToolStripSeparator());
@@ -62,8 +62,7 @@ public sealed class MainForm : Form
     {
         bool on = _engine.Settings.WidgetVisible;
         _widgetItem.Checked = on;
-        if (on) { _ = _widget.Handle; _widget.Place(_engine.Settings.WidgetX, _engine.Settings.WidgetY); _widget.Show(); }
-        else _widget.Hide();
+        if (on) _widget.TurnOn(_engine.Settings.WidgetOffset); else _widget.TurnOff();
     }
 
     void ToggleWidget()
@@ -103,7 +102,7 @@ public sealed class MainForm : Form
             var today = _engine.Store.Sum(DateTime.Today, DateTime.Today.AddDays(1));
             _tray.Text = $"Pantau Listrik: {n.TotalWatts:N0} W\nHari ini {today.Kwh:0.00} kWh, Rp {today.Cost:N0}";
         }
-        if (_widget.Visible) _widget.Invalidate();
+        _widget.Follow();
         if (Visible && WindowState != FormWindowState.Minimized) _dash.Tick();
     }
 

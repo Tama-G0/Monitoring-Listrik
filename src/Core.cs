@@ -34,8 +34,7 @@ public sealed class Settings
     public bool TrayHintShown { get; set; }
     public bool AutoUpdate { get; set; } = true;
     public bool WidgetVisible { get; set; }
-    public int? WidgetX { get; set; }
-    public int? WidgetY { get; set; }
+    public int WidgetOffset { get; set; } = 8;
 
     public double PricePerKwh
     {
