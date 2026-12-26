@@ -8,6 +8,7 @@ public sealed class Engine : IDisposable
     public const int IntervalMs = 2000, HistoryPoints = 300; // 10 menit
 
     readonly Func<ISensorSource> _open;
+    readonly Func<IAppSampler> _openApps;
     readonly ManualResetEvent _stop = new(false);
     readonly Thread _thread;
     readonly object _lock = new();
@@ -16,13 +17,14 @@ public sealed class Engine : IDisposable
     ISensorSource? _sensors;
 
     public EnergyStore Store { get; }
+    public AppStore Apps { get; }
     public volatile Settings Settings;
     public volatile string? SaveError;
     public event Action? Updated;
 
-    public Engine(EnergyStore store, Settings settings, Func<ISensorSource> open)
+    public Engine(EnergyStore store, AppStore apps, Settings settings, Func<ISensorSource> open, Func<IAppSampler> openApps)
     {
-        Store = store; Settings = settings; _open = open;
+        Store = store; Apps = apps; Settings = settings; _open = open; _openApps = openApps;
         _thread = new Thread(Run) { IsBackground = true, Name = "Sampler" };
     }
 
@@ -35,6 +37,7 @@ public sealed class Engine : IDisposable
     void Run()
     {
         lock (_sensorLock) _sensors = _open();
+        using var apps = _openApps();
         var clock = Stopwatch.StartNew();
         double last = clock.Elapsed.TotalSeconds, lastSave = last;
         double? prevWatts = null;
@@ -48,6 +51,7 @@ public sealed class Engine : IDisposable
             var s = Settings;
             var snap = PowerModel.Compute(r, s, now);
             if (prevWatts is double p) Store.Add(now, (p + snap.TotalWatts) / 2, dt, s.PricePerKwh);
+            Apps.Add(now, Attribution.Split(snap, s, apps.Sample()), prevWatts == null ? 0 : dt, s.PricePerKwh);
             prevWatts = snap.TotalWatts;
             lock (_lock)
             {
@@ -62,7 +66,7 @@ public sealed class Engine : IDisposable
 
     void TrySave()
     {
-        try { Store.Save(); SaveError = null; }
+        try { Store.Save(); Apps.Save(DateTime.Now); SaveError = null; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { SaveError = e.Message; }
     }
 

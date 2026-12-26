@@ -32,6 +32,10 @@ public sealed class Settings
     public double MonitorWatts { get; set; } = 25;
     public bool CloseToTray { get; set; } = true;
     public bool TrayHintShown { get; set; }
+    public bool AutoUpdate { get; set; } = true;
+    public bool WidgetVisible { get; set; }
+    public int? WidgetX { get; set; }
+    public int? WidgetY { get; set; }
 
     public double PricePerKwh
     {
@@ -84,6 +88,19 @@ public static class HardwareName
 }
 
 public enum Source { Sensor, Estimate, Setting }
+
+public enum Period { Today, Week, Month, Year }
+
+public static class PeriodRange
+{
+    public static (DateTime From, DateTime To) Of(Period p, DateTime today) => (p switch
+    {
+        Period.Today => today,
+        Period.Week => today.AddDays(-6),
+        Period.Month => today.AddDays(-29),
+        _ => new DateTime(today.Year, today.Month, 1).AddMonths(-11),
+    }, today.AddDays(1));
+}
 
 /// <summary>Pembacaan mentah satu waktu. Null berarti sensor tidak tersedia.</summary>
 public sealed record Reading(

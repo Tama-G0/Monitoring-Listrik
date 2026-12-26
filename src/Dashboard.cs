@@ -3,34 +3,44 @@ using System.Drawing.Text;
 
 namespace PantauListrik;
 
-public enum Period { Today, Week, Month, Year }
-
 /// <summary>Seluruh isi jendela utama digambar di sini; tombol tetap kontrol asli supaya bisa dipakai lewat keyboard.</summary>
 public sealed class Dashboard : Panel
 {
     readonly Engine _engine;
     readonly bool _demo;
     readonly PillButton[] _periods;
-    readonly PillButton _settings, _export, _sensor;
+    readonly PillButton _settings, _sensor, _widget, _update, _byPart, _byApp, _allApps;
+    bool _apps;
     readonly System.Windows.Forms.Timer _anim = new() { Interval = 40 };
     readonly Dictionary<(float, FontStyle), Font> _fonts = [];
+    readonly ToolTip _tips = new();
     Theme _t = Theme.Current;
     Period _period = Period.Today;
     Point? _mouse;
-    RectangleF _hero, _gauge, _tiles, _live, _parts, _hist, _segment;
+    RectangleF _hero, _gauge, _tiles, _live, _parts, _hist, _segment, _segment2;
     double _shown, _from, _target, _scale = 200;
     long _animStart;
 
-    public event Action? SettingsClicked, ExportClicked, SensorClicked;
+    public event Action? SettingsClicked, SensorClicked, WidgetClicked, UpdateClicked;
+    public event Action<Period>? AppsClicked;
 
     public Dashboard(Engine engine, bool demo)
     {
         _engine = engine; _demo = demo;
         DoubleBuffered = true; ResizeRedraw = true; Dock = DockStyle.Fill;
         _settings = Btn("Setelan", () => SettingsClicked?.Invoke());
-        _export = Btn("Ekspor CSV", () => ExportClicked?.Invoke());
+        _settings.Symbol = Draw.Gear;
+        _tips.SetToolTip(_settings, "Setelan");
         _sensor = Btn("Aktifkan sensor CPU", () => SensorClicked?.Invoke());
         _sensor.Visible = false;
+        _widget = Btn("Widget", () => WidgetClicked?.Invoke());
+        _widget.Symbol = Draw.Pip;
+        _tips.SetToolTip(_widget, "Tampilkan atau sembunyikan widget");
+        _update = Btn("Pasang versi baru", () => UpdateClicked?.Invoke());
+        _update.Visible = false;
+        _byPart = Btn("Komponen", () => { _apps = false; ApplyTheme(); });
+        _byApp = Btn("Aplikasi", () => { _apps = true; ApplyTheme(); });
+        _allApps = Btn("Lihat semua", () => AppsClicked?.Invoke(_period));
         _periods = [PeriodBtn("Hari ini", Period.Today), PeriodBtn("7 hari", Period.Week), PeriodBtn("30 hari", Period.Month), PeriodBtn("12 bulan", Period.Year)];
         _anim.Tick += (_, _) => Animate();
         ApplyTheme();
@@ -55,7 +65,12 @@ public sealed class Dashboard : Panel
             bool on = i == (int)_period;
             _periods[i].Colors(_t.Page, on ? _t.Series : _t.Page, on ? (_t.Dark ? Color.FromArgb(4, 24, 28) : Color.White) : _t.Muted, null);
         }
-        foreach (var b in new[] { _settings, _export }) b.Colors(_t.Page, _t.Surface, _t.Ink, _t.Border);
+        foreach (var (b, on) in new[] { (_byPart, !_apps), (_byApp, _apps) })
+            b.Colors(_t.Page, on ? _t.Series : _t.Page, on ? (_t.Dark ? Color.FromArgb(4, 24, 28) : Color.White) : _t.Muted, null);
+        _allApps.Colors(_t.Surface, _t.Surface, _t.Ink, _t.Border);
+        _allApps.Visible = _apps;
+        _update.Colors(_t.Page, Theme.Amber, Theme.OnAmber, null);
+        foreach (var b in new[] { _settings, _widget }) b.Colors(_t.Page, _t.Surface, _t.Ink, _t.Border);
         _sensor.Colors(_t.Hero, _t.Hero, Theme.Amber, Theme.Amber);
         Invalidate();
     }
@@ -86,13 +101,24 @@ public sealed class Dashboard : Panel
         _hist = new(m + leftW + g, y, w - g - leftW, h);
 
         void Place(PillButton b, float right, float y, float width, float height = 32) { b.Font = F(13); b.SetBounds((int)(right - width * s), (int)y, (int)(width * s), (int)(height * s)); }
-        Place(_settings, ClientSize.Width - m, 16 * s, 88);
-        Place(_export, _settings.Left - 8 * s, 16 * s, 112);
+        Place(_settings, ClientSize.Width - m, 16 * s, 36);
+        Place(_widget, _settings.Left - 8 * s, 16 * s, 36);
+        Place(_update, _widget.Left - 8 * s, 16 * s, 160);
+        Place(_byApp, _parts.Right - 17 * s, _parts.Y + 15 * s, 76, 26);
+        Place(_byPart, _byApp.Left - 1 * s, _parts.Y + 15 * s, 86, 26);
+        _segment2 = RectangleF.FromLTRB(_byPart.Left - 3 * s, _parts.Y + 12 * s, _parts.Right - 14 * s, _parts.Y + 44 * s);
+        Place(_allApps, _parts.Right - 16 * s, _parts.Bottom - 38 * s, 104, 28);
         Place(_sensor, _hero.Right - 18 * s, _hero.Y + 14 * s, 166, 30);
         float r = _hist.Right - 17 * s;
         for (int i = _periods.Length - 1; i >= 0; i--) { Place(_periods[i], r, _hist.Y + 15 * s, 70, 26); r = _periods[i].Left - 1 * s; }
         _segment = RectangleF.FromLTRB(r - 2 * s, _hist.Y + 12 * s, _hist.Right - 14 * s, _hist.Y + 44 * s);
         Invalidate();
+    }
+
+    public void OfferUpdate(string? version)
+    {
+        _update.Text = $"Pasang versi {version}";
+        _update.Visible = version != null;
     }
 
     public void Tick()
@@ -159,21 +185,13 @@ public sealed class Dashboard : Panel
         PaintGauge(g, now);
         if (RectangleF.Inflate(_gauge, 2, 2).Contains(e.ClipRectangle)) return;
 
-        Bolt(g, new(18 * s, 17 * s, 30 * s, 30 * s));
+        Draw.Bolt(g, new(18 * s, 17 * s, 30 * s, 30 * s));
         Text(g, "Pantau Listrik" + (_demo ? " (data contoh)" : ""), F(20, FontStyle.Bold), _t.Ink, 58 * s, 19 * s);
         PaintTiles(g);
         PaintParts(g, now);
         var live = PaintLive(g, recent);
         var hist = PaintHistory(g);
         if ((live ?? hist) is Tip tip) PaintTip(g, tip);
-    }
-
-    void Bolt(Graphics g, RectangleF r)
-    {
-        Fill(g, r, Theme.Amber, null, 8);
-        PointF P(float x, float y) => new(r.X + r.Width * x, r.Y + r.Height * y);
-        using var b = new SolidBrush(Theme.OnAmber);
-        g.FillPolygon(b, [P(.58f, .14f), P(.25f, .57f), P(.47f, .57f), P(.41f, .87f), P(.76f, .42f), P(.53f, .42f)]);
     }
 
     void PaintGauge(Graphics g, Snapshot? now)
@@ -247,7 +265,9 @@ public sealed class Dashboard : Panel
     {
         float s = S, x = _parts.X + 18 * s, w = _parts.Width - 36 * s;
         Card(g, _parts);
-        Text(g, "Ke mana dayanya?", F(15, FontStyle.Bold), _t.Ink, x, _parts.Y + 16 * s);
+        Fill(g, _segment2, _t.Page, null, 9);
+        Text(g, "Rincian", F(15, FontStyle.Bold), _t.Ink, x, _parts.Y + 16 * s);
+        if (_apps) { PaintApps(g, x, w); return; }
         if (now == null || now.TotalWatts <= 0) return;
 
         float by = _parts.Y + 48 * s, bh = 16 * s, gap = 2 * s;
@@ -273,6 +293,31 @@ public sealed class Dashboard : Panel
             Text(g, src, F(11.5f), _t.Muted, nameEnd, ty + 1.5f * s, width: Math.Max(1, wattStart - nameEnd));
             Text(g, Watt(p.Watts), F(13, FontStyle.Bold), _t.Ink, x + w - 130 * s, ty, StringAlignment.Far, 88 * s);
             Text(g, (p.Watts / now.TotalWatts).ToString("0%"), F(12), _t.Muted, x + w - 40 * s, ty + 1 * s, StringAlignment.Far, 40 * s);
+            y += rowH;
+        }
+    }
+
+    void PaintApps(Graphics g, float x, float w)
+    {
+        float s = S;
+        var (from, to) = PeriodRange.Of(_period, DateTime.Today);
+        var top = _engine.Apps.Top(from, to);
+        float y = _parts.Y + 56 * s, end = _allApps.Top - 6 * s;
+        int rows = Math.Clamp((int)((end - y) / (32 * s)), 1, 12);
+        float rowH = Math.Min(44 * s, (end - y) / Math.Max(4, rows));
+        Text(g, _periods[(int)_period].Text, F(12), _t.Muted, x, _allApps.Top + 6 * s);
+        if (top.Count == 0) { Text(g, "Belum ada data untuk periode ini", F(13), _t.Muted, x, y); return; }
+        double max = Math.Max(top[0].Use.Wh, 1e-9);
+        foreach (var (app, u) in top.Take(rows))
+        {
+            string cost = Rp(u.Cost), kwh = Kwh(u.Kwh);
+            float kwhW = 78 * s, costW = Width(g, cost, F(13, FontStyle.Bold)) + 2 * s;
+            Text(g, app, F(13), _t.Ink, x, y, width: Math.Max(1, w - kwhW - costW - 12 * s));
+            Text(g, cost, F(13, FontStyle.Bold), _t.Ink, x + w - kwhW - costW, y, StringAlignment.Far, costW);
+            Text(g, kwh, F(12), _t.Muted, x + w - kwhW, y + 1 * s, StringAlignment.Far, kwhW);
+            float bw = (float)(u.Wh / max) * w;
+            Fill(g, new(x, y + 20 * s, w, 4 * s), _t.Hover, null, 2);
+            if (bw >= 1) Fill(g, new(x, y + 20 * s, bw, 4 * s), _t.Series, null, 2);
             y += rowH;
         }
     }
@@ -427,7 +472,7 @@ public sealed class Dashboard : Panel
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) _anim.Dispose();
+        if (disposing) { _anim.Dispose(); _tips.Dispose(); }
         if (disposing) foreach (var f in _fonts.Values) f.Dispose();
         base.Dispose(disposing);
     }
@@ -439,6 +484,9 @@ public sealed class PillButton : Button
     Color _behind, _fill, _ink;
     Color? _border;
     bool _over, _down;
+
+    /// <summary>Ikon pengganti tulisan. Text tetap dibaca pembaca layar.</summary>
+    public Action<Graphics, RectangleF, Color>? Symbol;
 
     public PillButton()
     {
@@ -472,6 +520,12 @@ public sealed class PillButton : Button
         g.FillPath(b, p);
         if (Focused && ShowFocusCues) using (var pen = new Pen(_ink, 2 * s) { Alignment = PenAlignment.Inset }) g.DrawPath(pen, p);
         else if (_border is Color c) using (var pen = new Pen(c, 1)) g.DrawPath(pen, p);
+        if (Symbol != null)
+        {
+            float d = 18 * s;
+            Symbol(g, new((Width - d) / 2, (Height - d) / 2, d, d), _ink);
+            return;
+        }
         using var ink = new SolidBrush(_ink);
         using var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap };
         g.DrawString(Text, Font, ink, new RectangleF(0, 0, Width, Height), sf);

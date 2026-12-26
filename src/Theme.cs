@@ -32,6 +32,45 @@ public sealed record Theme(bool Dark, Color Page, Color Surface, Color Ink, Colo
 
 public static class Draw
 {
+    public static void Gear(Graphics g, RectangleF r, Color c)
+    {
+        const int teeth = 8;
+        float cx = r.X + r.Width / 2, cy = r.Y + r.Height / 2, outer = r.Width / 2, inner = outer * 0.74f, hole = outer * 0.34f;
+        var pts = new List<PointF>();
+        for (int i = 0; i < teeth; i++)
+            foreach (var (at, rad) in new[] { (-0.30f, inner), (-0.19f, outer), (0.19f, outer), (0.30f, inner) })
+            {
+                float a = (i + at) * 2 * MathF.PI / teeth;
+                pts.Add(new(cx + rad * MathF.Sin(a), cy - rad * MathF.Cos(a)));
+            }
+        using var p = new GraphicsPath(FillMode.Alternate);
+        p.AddPolygon(pts.ToArray());
+        p.AddEllipse(cx - hole, cy - hole, 2 * hole, 2 * hole);
+        using var b = new SolidBrush(c);
+        g.FillPath(b, p);
+    }
+
+    /// <summary>Jendela kecil di dalam jendela besar.</summary>
+    public static void Pip(Graphics g, RectangleF r, Color c)
+    {
+        float w = r.Width;
+        using var pen = new Pen(c, w * 0.1f);
+        using var b = new SolidBrush(c);
+        using var frame = Rounded(new(r.X + w * 0.05f, r.Y + w * 0.14f, w * 0.9f, w * 0.72f), w * 0.12f);
+        g.DrawPath(pen, frame);
+        g.FillRectangle(b, r.X + w * 0.48f, r.Y + w * 0.48f, w * 0.34f, w * 0.25f);
+    }
+
+    public static void Bolt(Graphics g, RectangleF r)
+    {
+        using var path = Rounded(r, r.Width * 0.27f);
+        using var back = new SolidBrush(Theme.Amber);
+        g.FillPath(back, path);
+        PointF P(float x, float y) => new(r.X + r.Width * x, r.Y + r.Height * y);
+        using var b = new SolidBrush(Theme.OnAmber);
+        g.FillPolygon(b, [P(.58f, .14f), P(.25f, .57f), P(.47f, .57f), P(.41f, .87f), P(.76f, .42f), P(.53f, .42f)]);
+    }
+
     public static GraphicsPath Rounded(RectangleF r, float radius, bool bottom = true, bool left = true)
     {
         float d = Math.Min(radius * 2, Math.Min(r.Width, r.Height));

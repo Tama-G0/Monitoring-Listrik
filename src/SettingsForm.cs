@@ -8,10 +8,10 @@ public sealed class SettingsForm : Form
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run", RunName = "PantauListrik";
     public Settings Result { get; private set; }
 
-    public SettingsForm(Settings current, Action report)
+    public SettingsForm(Settings current, Action report, Action export, Func<Task<string>> checkUpdate)
     {
         Result = current;
-        Text = "Setelan";
+        Text = $"Setelan (versi {Updater.Current})";
         Font = new Font("Segoe UI", 9.5f);
         AutoScaleDimensions = new SizeF(96, 96);
         AutoScaleMode = AutoScaleMode.Dpi;
@@ -39,6 +39,8 @@ public sealed class SettingsForm : Form
         var toTray = new CheckBox { Text = "Tetap mencatat saat jendela ditutup", Checked = current.CloseToTray, AutoSize = true };
         var auto = new CheckBox { Text = "Jalankan saat Windows menyala", Checked = AutoStart, AutoSize = true };
 
+        var update = new CheckBox { Text = "Perbarui aplikasi otomatis dari GitHub", Checked = current.AutoUpdate, AutoSize = true };
+
         Head("Tarif listrik");
         Row("Golongan daya PLN", tariff);
         Row("Tarif sendiri (Rp per kWh)", custom);
@@ -50,13 +52,29 @@ public sealed class SettingsForm : Form
         Row("Efisiensi PSU atau adaptor (%)", psu);
         Row("Monitor (watt), 0 bila tidak dihitung", monitor);
         Head("Aplikasi");
-        Wide(toTray); Wide(auto);
+        Wide(toTray); Wide(auto); Wide(update);
+
+        Head("Data dan pembaruan");
+        var tools = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0) };
+        var csv = Button("Ekspor CSV"); csv.Click += (_, _) => export();
+        var rep = Button("Laporan sensor"); rep.Click += (_, _) => report();
+        var check = Button("Periksa pembaruan");
+        check.Click += async (_, _) =>
+        {
+            check.Enabled = false; check.Text = "Memeriksa…";
+            string result;
+            try { result = await checkUpdate(); } catch (OperationCanceledException) { return; }
+            if (IsDisposed) return;
+            check.Enabled = true; check.Text = "Periksa pembaruan";
+            MessageBox.Show(this, result, "Pembaruan");
+        };
+        tools.Controls.AddRange([csv, rep, check]);
+        Wide(tools);
 
         var buttons = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.RightToLeft, Dock = DockStyle.Fill, Margin = new Padding(0, 16, 0, 0) };
         var cancel = Button("Batal"); cancel.DialogResult = DialogResult.Cancel;
         var ok = Button("Simpan");
-        var rep = Button("Laporan sensor"); rep.Click += (_, _) => report();
-        buttons.Controls.AddRange([cancel, ok, rep]);
+        buttons.Controls.AddRange([cancel, ok]);
         Wide(buttons);
         AcceptButton = ok; CancelButton = cancel;
 
@@ -67,7 +85,7 @@ public sealed class SettingsForm : Form
             s.CustomTariff = (double)custom.Value; s.TaxPercent = (double)tax.Value;
             s.CpuTdpWatts = (double)cpu.Value; s.GpuTdpWatts = (double)gpu.Value; s.OtherWatts = (double)other.Value;
             s.PsuEfficiencyPercent = (double)psu.Value; s.MonitorWatts = (double)monitor.Value;
-            s.CloseToTray = toTray.Checked;
+            s.CloseToTray = toTray.Checked; s.AutoUpdate = update.Checked;
             Result = s;
             if (auto.Checked != AutoStart) AutoStart = auto.Checked;
             DialogResult = DialogResult.OK;
@@ -94,7 +112,7 @@ public sealed class SettingsForm : Form
         set
         {
             using var k = Registry.CurrentUser.CreateSubKey(RunKey);
-            if (value) k.SetValue(RunName, $"\"{Environment.ProcessPath}\" --tray"); else k.DeleteValue(RunName, false);
+            if (value) k.SetValue(RunName, $"\"{Program.ExePath}\" --tray"); else k.DeleteValue(RunName, false);
         }
     }
 }

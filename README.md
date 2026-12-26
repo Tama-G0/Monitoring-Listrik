@@ -4,17 +4,20 @@ Aplikasi Windows untuk memantau pemakaian listrik PC: daya saat ini (watt), pema
 
 ## Unduh
 
-**[Unduh PantauListrik.exe](https://github.com/Tama-G0/Monitoring-Listrik/raw/main/unduhan/PantauListrik.exe)** (versi 1.4.0, 51 MB, Windows 10/11 64-bit)
+**[Unduh PantauListrik.exe](https://github.com/Tama-G0/Monitoring-Listrik/raw/main/unduhan/PantauListrik.exe)** (versi 1.5.0, 51 MB, Windows 10/11 64-bit)
 
 Klik dua kali untuk menjalankan, tanpa instalasi. Windows SmartScreen mungkin menampilkan peringatan karena file ini belum ditandatangani. Pilih "More info", lalu "Run anyway".
 
-SHA-256: `965efb23938355d0f5360d8738ee7457b3440c1f8115d7d8aa70986f6db46b98`
+SHA-256: `19a02f0f408e15b62051c33ed87257025d87cf0e4dd2e614883d3ec382131a11`
 
 ## Fitur
 
 - Daya saat ini, rincian per komponen, dan grafik 10 menit terakhir
 - kWh dan biaya hari ini, bulan ini, serta perkiraan sebulan
 - Riwayat per jam, hari, dan bulan, dengan ekspor CSV
+- Perkiraan pemakaian per aplikasi dan game
+- Widget kecil yang selalu tampil di atas jendela lain
+- Pembaruan otomatis tanpa instal ulang
 - Pilihan tarif PLN (Desember 2026), tarif sendiri, dan pajak penerangan jalan
 - Tetap mencatat dari ikon di dekat jam saat jendela ditutup
 - Tema terang dan gelap mengikuti Windows
@@ -29,6 +32,8 @@ Angka total adalah perkiraan. Untuk hasil yang benar-benar akurat, gunakan wattm
 | Kartu grafis | Sensor kartu grafis. Bila tidak ada, diestimasi dari beban dan TDP |
 | Komponen lain, efisiensi PSU, monitor | Angka di Setelan |
 | Laptop saat memakai baterai | Laju pemakaian baterai |
+
+Pemakaian per aplikasi dibagi dari porsi CPU dan kartu grafis yang dipakai tiap aplikasi, di atas daya saat PC menganggur. Sisanya ditampilkan sebagai daya dasar PC.
 
 Pemakaian hanya dicatat selama aplikasi berjalan.
 
@@ -52,7 +57,13 @@ Opsi baris perintah: `--demo` (data contoh), `--tray` (mulai tersembunyi), `--da
 
 ## Data
 
-Setelan dan riwayat disimpan di `%AppData%\PantauListrik` dan tidak dikirim ke mana pun.
+Setelan, riwayat, dan daftar aplikasi disimpan di `%AppData%\PantauListrik` dan tidak dikirim ke mana pun. Aplikasi hanya menghubungi GitHub untuk memeriksa dan mengunduh versi baru. Ini bisa dimatikan di Setelan.
+
+## Merilis versi baru
+
+1. Naikkan `Version` di `src/PantauListrik.csproj`, build, lalu salin hasilnya ke `unduhan/PantauListrik.exe` dan commit.
+2. Pada commit berikutnya, isi `unduhan/versi.json` dengan nomor versi, SHA-256 file, dan alamat unduhan yang memakai hash commit langkah 1.
+3. Push keduanya bersamaan. Aplikasi yang terpasang memeriksa `versi.json` 20 detik setelah dibuka, lalu setiap 6 jam.
 
 ## Pustaka
 

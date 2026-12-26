@@ -13,12 +13,15 @@ public sealed class MainForm : Form
     readonly string _settingsPath;
     readonly Dashboard _dash;
     readonly NotifyIcon _tray;
+    readonly Updater _updater;
+    readonly Widget _widget;
+    readonly ToolStripMenuItem _widgetItem;
     bool _exiting;
     IntPtr _powerNotify;
 
-    public MainForm(Engine engine, string settingsPath, bool demo)
+    public MainForm(Engine engine, Updater updater, string settingsPath, bool demo)
     {
-        _engine = engine; _settingsPath = settingsPath;
+        _engine = engine; _updater = updater; _settingsPath = settingsPath;
         Text = "Pantau Listrik";
         using (var s = typeof(MainForm).Assembly.GetManifestResourceStream("app.ico")!) Icon = new Icon(s);
         StartPosition = FormStartPosition.CenterScreen;
@@ -29,12 +32,21 @@ public sealed class MainForm : Form
 
         _dash = new Dashboard(engine, demo);
         _dash.SettingsClicked += OpenSettings;
-        _dash.ExportClicked += Export;
         _dash.SensorClicked += EnableSensor;
+        _dash.WidgetClicked += ToggleWidget;
+        _dash.UpdateClicked += () => ApplyUpdate(tray: false);
+        _dash.AppsClicked += p => { using var f = new AppsForm(_engine, p) { Icon = Icon }; f.ShowDialog(this); };
         Controls.Add(_dash);
+
+        _widget = new Widget(engine);
+        _widget.OpenClicked += Reveal;
+        _widget.HideClicked += ToggleWidget;
+        _widget.Moved += () => { _engine.Settings.WidgetX = _widget.Left; _engine.Settings.WidgetY = _widget.Top; SaveSettings(); };
 
         var menu = new ContextMenuStrip();
         menu.Items.Add("Buka", null, (_, _) => Reveal());
+        _widgetItem = new ToolStripMenuItem("Widget", null, (_, _) => ToggleWidget());
+        menu.Items.Add(_widgetItem);
         menu.Items.Add("Setelan", null, (_, _) => { Reveal(); OpenSettings(); });
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Keluar", null, (_, _) => Quit());
@@ -42,6 +54,41 @@ public sealed class MainForm : Form
         _tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) Reveal(); };
 
         engine.Updated += OnUpdated;
+        updater.Ready += () => { try { BeginInvoke(OnUpdateReady); } catch (InvalidOperationException) { } };
+        ShowWidget();
+    }
+
+    void ShowWidget()
+    {
+        bool on = _engine.Settings.WidgetVisible;
+        _widgetItem.Checked = on;
+        if (on) { _ = _widget.Handle; _widget.Place(_engine.Settings.WidgetX, _engine.Settings.WidgetY); _widget.Show(); }
+        else _widget.Hide();
+    }
+
+    void ToggleWidget()
+    {
+        _engine.Settings.WidgetVisible = !_engine.Settings.WidgetVisible;
+        SaveSettings();
+        ShowWidget();
+    }
+
+    // Jendela yang sedang dilihat tidak ditutup tiba-tiba; versi baru dipasang saat jendela tersembunyi atau tombolnya ditekan.
+    void OnUpdateReady()
+    {
+        if (Visible) _dash.OfferUpdate(_updater.ReadyVersion);
+        else ApplyUpdate(tray: true);
+    }
+
+    void ApplyUpdate(bool tray)
+    {
+        if (_updater.ReadyVersion == null || _exiting) return;
+        if (!_updater.Launch(Program.DataDir, open: true, tray, out var error))
+        {
+            if (!tray) MessageBox.Show(this, "Versi baru tidak bisa dipasang.\n\n" + error, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+        Quit();
     }
 
     void OnUpdated()
@@ -56,6 +103,7 @@ public sealed class MainForm : Form
             var today = _engine.Store.Sum(DateTime.Today, DateTime.Today.AddDays(1));
             _tray.Text = $"Pantau Listrik: {n.TotalWatts:N0} W\nHari ini {today.Kwh:0.00} kWh, Rp {today.Cost:N0}";
         }
+        if (_widget.Visible) _widget.Invalidate();
         if (Visible && WindowState != FormWindowState.Minimized) _dash.Tick();
     }
 
@@ -70,6 +118,7 @@ public sealed class MainForm : Form
     void Quit()
     {
         _exiting = true;
+        if (_updater.ReadyVersion != null) _updater.Launch(Program.DataDir, open: false, tray: false, out _); // dipakai saat aplikasi dibuka lagi
         _tray.Visible = false;
         Application.Exit();
     }
@@ -81,6 +130,7 @@ public sealed class MainForm : Form
             e.Cancel = true;
             if (!_engine.Settings.CloseToTray) { BeginInvoke(Quit); return; }
             Hide();
+            if (_updater.ReadyVersion != null) { BeginInvoke(() => ApplyUpdate(tray: true)); return; }
             if (!_engine.Settings.TrayHintShown)
             {
                 _engine.Settings.TrayHintShown = true;
@@ -105,7 +155,7 @@ public sealed class MainForm : Form
     void OpenSettings()
     {
         if (OwnedForms.Length > 0) return;
-        using var f = new SettingsForm(_engine.Settings, ShowReport);
+        using var f = new SettingsForm(_engine.Settings, ShowReport, Export, _updater.Check);
         f.Icon = Icon;
         if (f.ShowDialog(this) != DialogResult.OK) return;
         _engine.Settings = f.Result;
@@ -157,7 +207,7 @@ public sealed class MainForm : Form
         if (MessageBox.Show(this, "Sensor CPU perlu izin administrator. Mulai ulang aplikasi sebagai administrator?", "Aktifkan sensor CPU", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
         try
         {
-            Process.Start(new ProcessStartInfo(Environment.ProcessPath!, $"--restart --data \"{Program.DataDir}\"") { UseShellExecute = true, Verb = "runas" });
+            Process.Start(new ProcessStartInfo(Program.ExePath, $"--restart --data \"{Program.DataDir}\"") { UseShellExecute = true, Verb = "runas" });
             Quit();
         }
         catch (Win32Exception) { } // izin ditolak, aplikasi tetap berjalan seperti semula
@@ -194,7 +244,7 @@ public sealed class MainForm : Form
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) { _engine.Updated -= OnUpdated; _tray.Dispose(); }
+        if (disposing) { _engine.Updated -= OnUpdated; _tray.Dispose(); _widget.Dispose(); }
         base.Dispose(disposing);
     }
 
