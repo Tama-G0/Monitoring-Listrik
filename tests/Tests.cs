@@ -16,6 +16,12 @@ Near("baterai lebih kecil dari CPU+GPU", PowerModel.Compute(r with { BatteryDisc
 var est = PowerModel.Compute(r with { CpuWatts = null, CpuLoad = 1 }, s, now);
 Near("estimasi CPU beban penuh = TDP", est.Parts[0].Watts, 65); True("ditandai estimasi", !est.CpuMeasured && est.Parts[0].Source == Source.Estimate);
 
+foreach (var (full, want) in new[] {
+    ("12th Gen Intel(R) Core(TM) i5-12400", "i5-12400"), ("Intel(R) Core(TM) i7-9700K CPU @ 3.60GHz", "i7-9700K"), ("Intel(R) Core(TM) Ultra 7 265K", "Core Ultra 7 265K"),
+    ("AMD Ryzen 5 5600X 6-Core Processor", "Ryzen 5 5600X"), ("AMD Ryzen 7 5700G with Radeon Graphics", "Ryzen 7 5700G"),
+    ("NVIDIA GeForce RTX 3060 Ti", "RTX 3060 Ti"), ("AMD Radeon RX 6600 XT", "Radeon RX 6600 XT"), ("CPU", "CPU") })
+    True($"nama {full} = {HardwareName.Short(full)}", HardwareName.Short(full) == want);
+
 Near("tarif 1300 VA", new Settings().PricePerKwh, 1444.70);
 Near("tarif sendiri + pajak", new Settings { TariffId = "custom", CustomTariff = 1000, TaxPercent = 10 }.PricePerKwh, 1100);
 

@@ -176,7 +176,7 @@ public sealed class DemoSensors : ISensorSource
     {
         _t += 0.05;
         double l = Math.Clamp(0.35 + 0.25 * Math.Sin(_t) + 0.1 * _r.NextDouble(), 0, 1);
-        return new Reading(l, 12 + 70 * l, "Prosesor contoh", 18 + 120 * Math.Max(0, Math.Sin(_t * 0.7)) + 4 * _r.NextDouble(), true, l, "Kartu grafis contoh", null, true);
+        return new Reading(l, 12 + 70 * l, "12th Gen Intel(R) Core(TM) i5-12400", 18 + 120 * Math.Max(0, Math.Sin(_t * 0.7)) + 4 * _r.NextDouble(), true, l, "NVIDIA GeForce RTX 3060 Ti", null, true);
     }
     public string Report() => "Mode demo";
     public void Dispose() { }

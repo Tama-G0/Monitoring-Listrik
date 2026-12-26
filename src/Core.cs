@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace PantauListrik;
 
@@ -69,6 +70,19 @@ public static class Files
     }
 }
 
+public static class HardwareName
+{
+    /// <summary>"12th Gen Intel(R) Core(TM) i5-12400" menjadi "i5-12400", "NVIDIA GeForce RTX 3060 Ti" menjadi "RTX 3060 Ti".</summary>
+    public static string Short(string name)
+    {
+        var s = Regex.Replace(name, @"\((R|TM|C)\)|[®™]", " ", RegexOptions.IgnoreCase);
+        s = Regex.Replace(s, @"@.*$|\bwith Radeon.*$|\b\d+(st|nd|rd|th) Gen\b|\b\S+-Core\b|\b(Intel|AMD|NVIDIA|GeForce|Processor|CPU)\b", " ", RegexOptions.IgnoreCase);
+        s = Regex.Replace(s, @"\bCore\s+(?=i\d)", " ", RegexOptions.IgnoreCase);
+        s = Regex.Replace(s, @"\s+", " ").Trim();
+        return s.Length > 0 ? s : name.Trim();
+    }
+}
+
 public enum Source { Sensor, Estimate, Setting }
 
 /// <summary>Pembacaan mentah satu waktu. Null berarti sensor tidak tersedia.</summary>
@@ -105,8 +119,8 @@ public static class PowerModel
         }
         double monitor = r.DisplayOn ? s.MonitorWatts : 0;
 
-        var parts = new List<Part> { new("Prosesor", r.CpuName, cpu, r.CpuWatts.HasValue ? Source.Sensor : Source.Estimate) };
-        if (r.HasDiscreteGpu) parts.Add(new("Kartu grafis", r.GpuName, gpu, r.GpuWatts.HasValue ? Source.Sensor : Source.Estimate));
+        var parts = new List<Part> { new("Prosesor", HardwareName.Short(r.CpuName), cpu, r.CpuWatts.HasValue ? Source.Sensor : Source.Estimate) };
+        if (r.HasDiscreteGpu) parts.Add(new("Kartu grafis", string.Join(" + ", r.GpuName.Split(" + ").Select(HardwareName.Short)), gpu, r.GpuWatts.HasValue ? Source.Sensor : Source.Estimate));
         parts.Add(new("Komponen lain", "Motherboard, RAM, disk, kipas", other, otherSource));
         if (r.BatteryDischargeWatts is null) parts.Add(new("Rugi daya PSU", "Panas saat mengubah AC ke DC", loss, Source.Estimate));
         if (s.MonitorWatts > 0) parts.Add(new("Monitor", r.DisplayOn ? "Layar menyala" : "Layar mati", monitor, Source.Setting));

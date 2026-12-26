@@ -4,11 +4,11 @@ Aplikasi Windows untuk memantau pemakaian listrik PC: daya saat ini (watt), pema
 
 ## Unduh
 
-**[Unduh PantauListrik.exe](https://github.com/Tama-G0/Monitoring-Listrik/raw/main/unduhan/PantauListrik.exe)** (versi 1.3.0, 51 MB, Windows 10/11 64-bit)
+**[Unduh PantauListrik.exe](https://github.com/Tama-G0/Monitoring-Listrik/raw/main/unduhan/PantauListrik.exe)** (versi 1.4.0, 51 MB, Windows 10/11 64-bit)
 
 Klik dua kali untuk menjalankan, tanpa instalasi. Windows SmartScreen mungkin menampilkan peringatan karena file ini belum ditandatangani. Pilih "More info", lalu "Run anyway".
 
-SHA-256: `3528d11d96701c5a7f409e762f0163e36b35163bd11b86b9b820d513e8b90af4`
+SHA-256: `965efb23938355d0f5360d8738ee7457b3440c1f8115d7d8aa70986f6db46b98`
 
 ## Fitur
 

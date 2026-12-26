@@ -265,9 +265,12 @@ public sealed class Dashboard : Panel
         {
             float ty = y + (rowH - 18 * s) / 2;
             string src = p.Source switch { Source.Sensor => "sensor", Source.Estimate => "estimasi", _ => "setelan" };
+            // Prosesor dan kartu grafis memakai nama hardware; "estimasi" tetap disebut bila angkanya bukan dari sensor.
+            if (p.Name is "Prosesor" or "Kartu grafis") src = p.Source == Source.Sensor ? p.Detail : $"{p.Detail}, {src}";
+            float nameEnd = x + 18 * s + Width(g, p.Name, F(13)) + 7 * s, wattStart = x + w - 42 * s - Width(g, Watt(p.Watts), F(13, FontStyle.Bold)) - 8 * s;
             Fill(g, new(x, ty + 4 * s, 10 * s, 10 * s), PartColor(p.Name), null, 3);
             Text(g, p.Name, F(13), _t.Ink, x + 18 * s, ty);
-            Text(g, src, F(11.5f), _t.Muted, x + 18 * s + Width(g, p.Name, F(13)) + 7 * s, ty + 1.5f * s);
+            Text(g, src, F(11.5f), _t.Muted, nameEnd, ty + 1.5f * s, width: Math.Max(1, wattStart - nameEnd));
             Text(g, Watt(p.Watts), F(13, FontStyle.Bold), _t.Ink, x + w - 130 * s, ty, StringAlignment.Far, 88 * s);
             Text(g, (p.Watts / now.TotalWatts).ToString("0%"), F(12), _t.Muted, x + w - 40 * s, ty + 1 * s, StringAlignment.Far, 40 * s);
             y += rowH;
